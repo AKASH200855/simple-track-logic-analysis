@@ -10,7 +10,7 @@ A browser-based 2D racing-line optimizer and telemetry simulator. It lets you ex
 
 ## How to Run
 1. Download or clone this repository.
-2. Open `index.html` in Chrome, Edge, Firefox, or Brave.
+2. Open `index.html` in Chrome, Edge, Firefox.
 
 ## Disclaimer
 This project is a simplified software simulation for learning and visualization. Simulated lap times and racing lines are approximations and should not be used for real-world vehicle tuning or motorsport engineering.
