@@ -1,0 +1,2151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ApexLine — AI Racing Line Optimizer</title>
+  <style>
+    :root {
+      --bg-main: #000000;
+      --bg-panel: #0f1622;
+      --bg-card: #151e2c;
+      --bg-input: #0b111b;
+      --border: #1f2b3d;
+      --text-main: #e5ecf4;
+      --text-muted: #8ea0b8;
+      --text-dim: #5e718c;
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.16);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.16);
+      --cyan: #38bdf8;
+      --cyan-soft: rgba(56, 189, 248, 0.16);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg-main);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      overflow: hidden;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+    }
+
+    #app {
+      display: flex;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Left Canvas Stage */
+    #canvasStage {
+      position: relative;
+      flex: 1;
+      height: 100%;
+      background: var(--bg-main);
+      overflow: hidden;
+    }
+
+    #trackCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    /* Floating Glass Bars */
+    .glass {
+      background: rgba(15, 22, 34, 0.88);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      border-radius: 14px;
+    }
+
+    .top-badges {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .brand-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .dot-live {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+      animation: pulse 1.8s infinite;
+    }
+
+    .dot-ai {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 10px var(--cyan);
+      animation: pulse 1s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    .legend-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 12px;
+      font-size: 10px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .swatch {
+      width: 12px;
+      height: 3px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .swatch-dash {
+      width: 14px;
+      height: 0;
+      border-top: 2px dashed #64748b;
+      display: inline-block;
+    }
+
+    #drawBanner {
+      position: absolute;
+      top: 56px;
+      left: 12px;
+      padding: 7px 12px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #fde68a;
+      border-color: rgba(245, 158, 11, 0.45);
+      display: none;
+      align-items: center;
+      gap: 8px;
+      z-index: 15;
+    }
+
+    #drawBanner.visible {
+      display: inline-flex;
+    }
+
+    #toast {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translate(-50%, -14px);
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #bae6fd;
+      padding: 8px 16px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 100;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    /* Bottom Controls Overlay */
+    .bottom-bar {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .control-group {
+      pointer-events: auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 10px;
+    }
+
+    /* Buttons */
+    button, .file-btn {
+      appearance: none;
+      -webkit-appearance: none;
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-main);
+      background: #1a2436;
+      border: 1px solid #2b3a52;
+      border-radius: 9px;
+      padding: 7px 11px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+      white-space: nowrap;
+    }
+
+    button:hover, .file-btn:hover {
+      background: #233149;
+      border-color: #3d5273;
+    }
+
+    button:active, .file-btn:active {
+      transform: scale(0.96);
+    }
+
+    button.btn-green {
+      background: var(--green-soft);
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #86efac;
+    }
+    button.btn-green:hover {
+      background: rgba(34, 197, 94, 0.25);
+    }
+
+    button.btn-cyan {
+      background: var(--cyan-soft);
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #7dd3fc;
+    }
+    button.btn-cyan:hover {
+      background: rgba(56, 189, 248, 0.26);
+    }
+
+    button.btn-amber {
+      background: var(--amber-soft);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+    }
+    button.btn-amber:hover {
+      background: rgba(245, 158, 11, 0.26);
+    }
+
+    button.btn-red {
+      background: var(--red-soft);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .file-btn input {
+      display: none;
+    }
+
+    .divider-v {
+      width: 1px;
+      height: 22px;
+      background: #26344a;
+      margin: 0 2px;
+    }
+
+    /* Range Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #1f2b3d;
+      height: 5px;
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--cyan);
+      border: 2px solid #090e16;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+      transition: transform 0.1s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+
+    /* Right Telemetry Sidebar */
+    #sidebar {
+      width: 356px;
+      flex-shrink: 0;
+      height: 100%;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .sidebar-header {
+      padding: 14px 14px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .title-block h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #f8fafc;
+    }
+
+    .title-block p {
+      margin: 2px 0 0;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .status-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 7px;
+      background: var(--green-soft);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      color: #4ade80;
+      white-space: nowrap;
+    }
+
+    .status-badge.paused {
+      background: var(--amber-soft);
+      border-color: rgba(245, 158, 11, 0.4);
+      color: #fbbf24;
+    }
+
+    .track-meta {
+      margin-top: 10px;
+      padding-top: 9px;
+      border-top: 1px solid rgba(31, 43, 61, 0.7);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+    }
+
+    .lap-grid {
+      margin-top: 8px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .lap-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 10px;
+    }
+
+    .lap-box .lbl {
+      font-size: 9px;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .lap-box .val {
+      margin-top: 2px;
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .tabs {
+      margin-top: 10px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      padding: 6px 4px;
+      font-size: 11px;
+      border-radius: 7px;
+    }
+
+    .tab-btn.active {
+      background: var(--cyan-soft);
+      border-color: rgba(56, 189, 248, 0.35);
+      color: #7dd3fc;
+    }
+
+    .tab-panel {
+      display: none;
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .tab-panel.active {
+      display: flex;
+    }
+
+    .tab-panel::-webkit-scrollbar {
+      width: 5px;
+    }
+    .tab-panel::-webkit-scrollbar-thumb {
+      background: #233147;
+      border-radius: 999px;
+    }
+
+    /* Cards inside sidebar */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 11px;
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+
+    .chart-canvas {
+      display: block;
+      width: 100%;
+      height: 66px;
+      border-radius: 6px;
+      background: rgba(9, 14, 22, 0.72);
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 9px;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 12px;
+      border-radius: 6px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .bar-fill-green {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #16a34a, #4ade80);
+      transition: width 0.06s linear;
+    }
+
+    .bar-fill-red {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #dc2626, #f87171);
+      transition: width 0.06s linear;
+    }
+
+    .sectors-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .sector-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 4px;
+      text-align: center;
+    }
+
+    .sector-box .s-name {
+      font-size: 9px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .sector-box .s-delta {
+      margin-top: 3px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .kv-grid {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      row-gap: 6px;
+      column-gap: 8px;
+      font-size: 11px;
+    }
+
+    .kv-grid .k { color: var(--text-muted); }
+    .kv-grid .v { font-family: var(--font-mono); font-weight: 600; color: var(--text-main); text-align: right; }
+
+    /* AI Optimizer Metrics */
+    .ai-stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      margin-top: 8px;
+    }
+
+    .stat-mini {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 7px 9px;
+    }
+
+    .stat-mini .s-lbl {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .stat-mini .s-val {
+      margin-top: 2px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .ai-btn-row {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr 0.9fr;
+      gap: 6px;
+    }
+
+    .slider-block {
+      margin-bottom: 10px;
+    }
+    .slider-block:last-child {
+      margin-bottom: 0;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      margin-bottom: 4px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #cbd5e1;
+      padding: 4px 0;
+    }
+
+    .toggle-row input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }
+
+    /* Responsive fallback */
+    @media (max-width: 960px) {
+      html, body {
+        overflow-y: auto;
+        height: auto;
+      }
+      #app {
+        flex-direction: column;
+        height: auto;
+      }
+      #canvasStage {
+        height: 60vh;
+        min-height: 420px;
+      }
+      #sidebar {
+        width: 100%;
+        height: auto;
+        border-left: none;
+        border-top: 1px solid var(--border);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- Left Full-Height Circuit Canvas -->
+    <main id="canvasStage">
+      <canvas id="trackCanvas"></canvas>
+
+      <!-- Top Overlay Badges & Legend -->
+      <div class="top-badges">
+        <div style="display:flex; flex-wrap:wrap; gap:8px; pointer-events:auto;">
+          <div class="glass brand-pill">
+            <span class="dot-live"></span>
+            <span>ApexLine</span>
+            <span class="mono" style="font-size:10px; color:var(--text-muted); font-weight:500;">AI OPTIMIZER</span>
+          </div>
+          <div id="aiLivePill" class="glass brand-pill" style="display:none; border-color:rgba(56,189,248,0.45); color:#7dd3fc;">
+            <span class="dot-ai"></span>
+            <span id="aiPillText">AI TRAINING</span>
+          </div>
+        </div>
+
+        <div class="glass legend-pill">
+          <span class="legend-item"><span class="swatch-dash"></span>Baseline</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--green);"></span>Accel</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--amber);"></span>Corner</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--red);"></span>Brake</span>
+        </div>
+      </div>
+
+      <!-- Draw Mode Helper Banner -->
+      <div id="drawBanner" class="glass">
+        <span style="width:8px;height:8px;border-radius:50%;background:var(--amber);display:inline-block;"></span>
+        Draw Mode: Click or drag to sketch a closed circuit, then click "Finish Track"
+      </div>
+
+      <!-- Toast Message -->
+      <div id="toast">Ready</div>
+
+      <!-- Bottom Playback & Track Editor Bar -->
+      <div class="bottom-bar">
+        <div class="glass control-group">
+          <button id="btnPlayPause" class="btn-green" title="Play / Pause Car Simulation">⏸ Pause</button>
+          <button id="btnResetCar" title="Reset Car to Start">↺ Reset</button>
+          <div class="divider-v"></div>
+          <span style="font-size:10px; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); font-weight:700;">Speed</span>
+          <input id="simSpeedSlider" type="range" min="1" max="50" value="1" style="width:96px;" />
+          <span id="simSpeedLabel" class="mono" style="font-size:12px; font-weight:700; color:var(--cyan); width:32px; text-align:right;">1x</span>
+        </div>
+
+        <div class="glass control-group">
+          <button class="preset-btn btn-cyan" data-preset="spa">Spa GP</button>
+          <button class="preset-btn" data-preset="chicane">Fast Chicane</button>
+          <button class="preset-btn" data-preset="tech">Technical</button>
+          <div class="divider-v"></div>
+          <button id="btnDrawTrack" class="btn-amber">✎ Draw Track</button>
+          <button id="btnQuickOptimize" class="btn-green">⚡ Train AI</button>
+          <button id="btnExportJson" title="Export Track + Best Line JSON">⤓ Export</button>
+          <label class="file-btn" title="Import Track JSON">
+            ⤒ Import
+            <input id="importJsonInput" type="file" accept=".json" />
+          </label>
+        </div>
+      </div>
+    </main>
+
+    <!-- Right Motorsport Telemetry Sidebar -->
+    <aside id="sidebar">
+      <div class="sidebar-header">
+        <div class="header-top">
+          <div class="title-block">
+            <h1>ApexLine</h1>
+            <p>Iterative AI Racing Line</p>
+          </div>
+          <div id="simStatusBadge" class="status-badge">ACTIVE (1x)</div>
+        </div>
+
+        <div class="track-meta">
+          <span id="trackNameLabel" style="font-weight:600; color:#e2e8f0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Circuit de Spa-Style GP</span>
+          <span id="trackLengthLabel" class="mono" style="color:var(--text-muted); margin-left:8px;">7.00 km</span>
+        </div>
+
+        <div class="lap-grid">
+          <div class="lap-box">
+            <div class="lbl">Current Lap</div>
+            <div id="currentLapLabel" class="val" style="color:#f8fafc;">0:00.000</div>
+          </div>
+          <div class="lap-box">
+            <div class="lbl">Best Lap</div>
+            <div id="bestLapLabel" class="val" style="color:var(--green);">--:--.---</div>
+          </div>
+        </div>
+
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="telemetry">Telemetry</button>
+          <button class="tab-btn" data-tab="ai">AI Optimize</button>
+          <button class="tab-btn" data-tab="customize">Customize</button>
+        </div>
+      </div>
+
+      <!-- TAB 1: Live Telemetry -->
+      <div id="panel-telemetry" class="tab-panel active">
+        <div class="card">
+          <div class="card-head">
+            <span>Speed (km/h)</span>
+            <span id="speedReadout" class="mono" style="color:var(--green);">0 km/h</span>
+          </div>
+          <canvas id="speedGraph" class="chart-canvas"></canvas>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span>Steering Angle (deg)</span>
+            <span id="steerReadout" class="mono" style="color:var(--cyan);">0.0°</span>
+          </div>
+          <canvas id="steerGraph" class="chart-canvas"></canvas>
+        </div>
+
+        <div class="row-2">
+          <div class="card" style="display:flex; flex-direction:column; justify-content:center; gap:12px;">
+            <div>
+              <div class="card-head" style="margin-bottom:4px;">
+                <span>Throttle</span>
+                <span id="throttleReadout" class="mono" style="color:var(--green);">0%</span>
+              </div>
+              <div class="bar-track"><div id="throttleBar" class="bar-fill-green"></div></div>
+            </div>
+            <div>
+              <div class="card-head" style="margin-bottom:4px;">
+                <span>Brake</span>
+                <span id="brakeReadout" class="mono" style="color:var(--red);">0%</span>
+              </div>
+              <div class="bar-track"><div id="brakeBar" class="bar-fill-red"></div></div>
+            </div>
+          </div>
+
+          <div class="card" style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:8px;">
+            <span style="font-size:10px; font-weight:600; color:#cbd5e1; margin-bottom:2px;">G-Force</span>
+            <canvas id="gForceCanvas" width="90" height="90"></canvas>
+            <span id="gForceReadout" class="mono" style="font-size:9px; color:var(--text-muted); margin-top:2px;">0.00G</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span>Sector Analysis</span>
+            <span id="activeSectorBadge" class="mono" style="color:var(--cyan); font-size:10px;">S1 ACTIVE</span>
+          </div>
+          <div class="sectors-grid">
+            <div id="sectorCard0" class="sector-box">
+              <div class="s-name">Sector 1</div>
+              <div id="sectorDelta0" class="s-delta">--</div>
+            </div>
+            <div id="sectorCard1" class="sector-box">
+              <div class="s-name">Sector 2</div>
+              <div id="sectorDelta1" class="s-delta">--</div>
+            </div>
+            <div id="sectorCard2" class="sector-box">
+              <div class="s-name">Sector 3</div>
+              <div id="sectorDelta2" class="s-delta">--</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span>AI Controller State</span></div>
+          <div class="kv-grid">
+            <span class="k">Method</span><span class="v" style="color:var(--cyan);">Hill-Climb + Pursuit</span>
+            <span class="k">AI Generation</span><span id="miniGenReadout" class="v">0</span>
+            <span class="k">Target Speed</span><span id="stateTargetSpeed" class="v" style="color:var(--green);">0 km/h</span>
+            <span class="k">Lookahead</span><span id="stateLookahead" class="v">58 m</span>
+            <span class="k">Lap Count</span><span id="stateLapCount" class="v">1</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: AI Offset Optimizer -->
+      <div id="panel-ai" class="tab-panel">
+        <div class="card">
+          <div class="card-head">
+            <span>Multi-Lap Offset Optimizer</span>
+            <span id="aiStatusText" class="mono" style="font-size:10px; color:var(--text-muted);">Idle</span>
+          </div>
+          <div class="ai-btn-row">
+            <button id="btnAiToggle" class="btn-green">▶ Start AI</button>
+            <button id="btnAiStep" class="btn-cyan">Step 1 Gen</button>
+            <button id="btnAiReset">Reset AI</button>
+          </div>
+
+          <div class="ai-stats-grid">
+            <div class="stat-mini">
+              <div class="s-lbl">Generation</div>
+              <div id="aiGenVal" class="s-val" style="color:#f8fafc;">0</div>
+            </div>
+            <div class="stat-mini">
+              <div class="s-lbl">Accepted Mut.</div>
+              <div id="aiAcceptedVal" class="s-val" style="color:var(--cyan);">0</div>
+            </div>
+            <div class="stat-mini">
+              <div class="s-lbl">Baseline Lap</div>
+              <div id="aiBaselineLapVal" class="s-val" style="color:#94a3b8;">--:--.---</div>
+            </div>
+            <div class="stat-mini">
+              <div class="s-lbl">Best AI Lap</div>
+              <div id="aiBestLapVal" class="s-val" style="color:var(--green);">--:--.---</div>
+            </div>
+          </div>
+
+          <div class="stat-mini" style="margin-top:7px; display:flex; justify-content:space-between; align-items:center;">
+            <span class="s-lbl" style="margin:0;">Time Gained vs Baseline</span>
+            <span id="aiGainVal" class="mono" style="font-size:14px; font-weight:800; color:var(--green);">0.000s</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span>Lap Time Improvement Curve</span>
+            <span id="aiEvalRate" class="mono" style="font-size:10px; color:var(--text-muted);">sec/lap</span>
+          </div>
+          <canvas id="fitnessGraph" class="chart-canvas" style="height:98px;"></canvas>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span>Optimizer Settings</span></div>
+          <div class="slider-block">
+            <div class="slider-head">
+              <span style="color:#cbd5e1;">Mutation Strength</span>
+              <span id="valMutScale" class="mono">0.45</span>
+            </div>
+            <input id="cfgMutScale" type="range" min="0.10" max="1.00" step="0.05" value="0.45" style="width:100%;" />
+          </div>
+          <div class="slider-block">
+            <div class="slider-head">
+              <span style="color:#cbd5e1;">Mutations / Frame</span>
+              <span id="valMutRate" class="mono">3</span>
+            </div>
+            <input id="cfgMutRate" type="range" min="1" max="15" step="1" value="3" style="width:100%;" />
+          </div>
+          <div class="toggle-row">
+            <span>Show Baseline Dashed Line</span>
+            <input id="chkShowBaseline" type="checkbox" checked />
+          </div>
+        </div>
+
+        <div class="card" style="font-size:11px; line-height:1.45; color:var(--text-muted);">
+          <strong style="color:#e2e8f0;">How it learns:</strong> Each generation applies a smooth Gaussian/cosine lateral offset perturbation along a track segment, evaluates the candidate line with a fast forward-backward physics &amp; braking lap-time simulator, and <strong style="color:var(--green);">only keeps mutations</strong> that strictly beat the best valid lap time inside track limits.
+        </div>
+      </div>
+
+      <!-- TAB 3: Customize Track & Car -->
+      <div id="panel-customize" class="tab-panel">
+        <div class="card">
+          <div class="card-head"><span style="color:var(--cyan);">Track Settings</span></div>
+          <div class="slider-block">
+            <div class="slider-head">
+              <span style="color:#cbd5e1;">Track Width</span>
+              <span id="valTrackWidth" class="mono">54 px</span>
+            </div>
+            <input id="cfgTrackWidth" type="range" min="30" max="88" step="2" value="54" style="width:100%;" />
+          </div>
+          <div class="slider-block">
+            <div class="slider-head">
+              <span style="color:#cbd5e1;">Surface Grip (Wet → Dry)</span>
+              <span id="valSurfaceGrip" class="mono">1.00</span>
+            </div>
+            <input id="cfgSurfaceGrip" type="range" min="0.45" max="1.35" step="0.05" value="1.00" style="width:100%;" />
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span style="color:var(--green);">Car Physics &amp; AI</span></div>
+          <div class="slider-block">
+            <div class="slider-head">
+              <span style="color:#cbd5e1;">Top Speed</span>
+              <span id="valMaxSpeed" class="mono">320 km/h</span>
+            </div>
+            <input id="cfgMaxSpeed" type="range" min="160" max="380" step="10" value="320" style="width:100%;" />
+          </div>
+          <div class="slider-block">
+            <div class="slider-head">
+              <span style="color:#cbd5e1;">Braking Power</span>
+              <span id="valBrake" class="mono">1.00×</span>
+            </div>
+            <input id="cfgBrake" type="range" min="0.50" max="1.80" step="0.05" value="1.00" style="width:100%;" />
+          </div>
+          <div class="slider-block">
+            <div class="slider-head">
+              <span style="color:#cbd5e1;">Tire Grip Multiplier</span>
+              <span id="valTireGrip" class="mono">1.00×</span>
+            </div>
+            <input id="cfgTireGrip" type="range" min="0.50" max="1.60" step="0.05" value="1.00" style="width:100%;" />
+          </div>
+          <div class="slider-block">
+            <div class="slider-head">
+              <span style="color:#cbd5e1;">Lookahead Distance</span>
+              <span id="valLookahead" class="mono">58 m</span>
+            </div>
+            <input id="cfgLookahead" type="range" min="24" max="120" step="2" value="58" style="width:100%;" />
+          </div>
+          <div class="toggle-row">
+            <span>Show Floating Speed / Apex Tag</span>
+            <input id="chkShowTag" type="checkbox" checked />
+          </div>
+        </div>
+
+        <button id="btnRestoreDefaults" style="width:100%; padding:9px;">Restore Default Physics</button>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // 1. Built-in Circuit Presets (normalized [0..1])
+      // ============================================================
+      const PRESETS = {
+        spa: {
+          name: 'Circuit de Spa-Style GP',
+          lengthKm: 7.00,
+          points: [
+            { x: 0.14, y: 0.72 }, { x: 0.24, y: 0.79 }, { x: 0.37, y: 0.68 },
+            { x: 0.45, y: 0.56 }, { x: 0.55, y: 0.42 }, { x: 0.69, y: 0.20 },
+            { x: 0.85, y: 0.22 }, { x: 0.89, y: 0.40 }, { x: 0.76, y: 0.49 },
+            { x: 0.63, y: 0.45 }, { x: 0.56, y: 0.57 }, { x: 0.66, y: 0.70 },
+            { x: 0.79, y: 0.77 }, { x: 0.71, y: 0.87 }, { x: 0.52, y: 0.81 },
+            { x: 0.41, y: 0.68 }, { x: 0.29, y: 0.40 }, { x: 0.17, y: 0.30 },
+            { x: 0.09, y: 0.48 }
+          ]
+        },
+        chicane: {
+          name: 'Fast Chicane Autodrome',
+          lengthKm: 5.42,
+          points: [
+            { x: 0.18, y: 0.77 }, { x: 0.50, y: 0.77 }, { x: 0.80, y: 0.75 },
+            { x: 0.89, y: 0.54 }, { x: 0.76, y: 0.30 }, { x: 0.58, y: 0.28 },
+            { x: 0.50, y: 0.42 }, { x: 0.41, y: 0.25 }, { x: 0.20, y: 0.25 },
+            { x: 0.11, y: 0.47 }
+          ]
+        },
+        tech: {
+          name: 'Technical Apex Circuit',
+          lengthKm: 4.18,
+          points: [
+            { x: 0.15, y: 0.77 }, { x: 0.35, y: 0.83 }, { x: 0.48, y: 0.63 },
+            { x: 0.62, y: 0.79 }, { x: 0.82, y: 0.76 }, { x: 0.87, y: 0.53 },
+            { x: 0.68, y: 0.48 }, { x: 0.77, y: 0.27 }, { x: 0.56, y: 0.19 },
+            { x: 0.44, y: 0.37 }, { x: 0.29, y: 0.21 }, { x: 0.13, y: 0.34 },
+            { x: 0.22, y: 0.55 }
+          ]
+        }
+      };
+
+      const NUM_PTS = 200;
+
+      // ============================================================
+      // 2. Application State
+      // ============================================================
+      const state = {
+        playing: true,
+        simMult: 1,
+        simTime: 0,
+        drawMode: false,
+        isDrawing: false,
+        rawDrawPoints: [],
+        trackName: PRESETS.spa.name,
+        trackLengthKm: PRESETS.spa.lengthKm,
+        controlPoints: PRESETS.spa.points.map(p => ({ ...p })),
+        centerline: [],        // { x, y, nx, ny }
+        totalTrackPx: 1,
+        sectors: [0, 66, 133],
+        baselineLine: [],      // Offset = 0 centerline speed profile
+        racingLine: [],        // Best AI line { x, y, offset, curvature, absCurv, speedMps, speedKmh, action }
+        offsets: new Float32Array(NUM_PTS),
+        bestOffsets: new Float32Array(NUM_PTS),
+        ai: {
+          running: false,
+          generation: 0,
+          accepted: 0,
+          baselineLapTime: null,
+          bestLapTime: null,
+          status: 'Idle',
+          newBestFlash: 0,
+          mutScale: 0.45,
+          mutPerFrame: 3,
+          fitnessHistory: [],
+          showBaseline: true
+        },
+        config: {
+          trackWidth: 54,
+          surfaceGrip: 1.0,
+          maxSpeedKmh: 320,
+          brakeMult: 1.0,
+          tireGripMult: 1.0,
+          lookaheadM: 58,
+          showTag: true
+        },
+        car: {
+          x: 0, y: 0, heading: 0,
+          speedPx: 0, speedKmh: 0,
+          steerRad: 0, steerDeg: 0,
+          throttle: 0, brake: 0,
+          gLat: 0, gLong: 0,
+          idx: 0, targetIdx: 0,
+          rays: []
+        },
+        timing: {
+          lapCount: 1,
+          lapStart: 0,
+          currentLap: 0,
+          bestLap: null,
+          currentSector: 0,
+          sectorStartTime: 0,
+          bestSectors: [null, null, null],
+          sectorDeltas: [null, null, null]
+        },
+        telemetry: {
+          speedHist: new Array(130).fill(0),
+          steerHist: new Array(130).fill(0)
+        }
+      };
+
+      // ============================================================
+      // 3. DOM Cache & Toast
+      // ============================================================
+      const canvas = document.getElementById('trackCanvas');
+      const ctx = canvas.getContext('2d');
+      const speedGraph = document.getElementById('speedGraph');
+      const speedCtx = speedGraph.getContext('2d');
+      const steerGraph = document.getElementById('steerGraph');
+      const steerCtx = steerGraph.getContext('2d');
+      const fitnessGraph = document.getElementById('fitnessGraph');
+      const fitnessCtx = fitnessGraph.getContext('2d');
+      const gForceCanvas = document.getElementById('gForceCanvas');
+      const gCtx = gForceCanvas.getContext('2d');
+
+      const $ = id => document.getElementById(id);
+      let toastTimer = null;
+      function showToast(msg) {
+        const t = $('toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+      }
+
+      // ============================================================
+      // 4. Spline & Track Geometry
+      // ============================================================
+      function dist(a, b) {
+        return Math.hypot(b.x - a.x, b.y - a.y);
+      }
+
+      function catmullRom(p0, p1, p2, p3, t) {
+        const t2 = t * t;
+        const t3 = t2 * t;
+        return {
+          x: 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+          y: 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3)
+        };
+      }
+
+      function buildClosedSpline(normPoints, count = NUM_PTS) {
+        const padX = canvas.width * 0.08;
+        const padY = canvas.height * 0.10;
+        const usableW = Math.max(220, canvas.width - padX * 2);
+        const usableH = Math.max(220, canvas.height - padY * 2 - 54);
+        const pts = normPoints.map(p => ({ x: padX + p.x * usableW, y: padY + p.y * usableH }));
+        const n = pts.length;
+        if (n < 3) return [];
+
+        const dense = [];
+        const samplesPerSeg = 18;
+        for (let i = 0; i < n; i++) {
+          const p0 = pts[(i - 1 + n) % n];
+          const p1 = pts[i];
+          const p2 = pts[(i + 1) % n];
+          const p3 = pts[(i + 2) % n];
+          for (let s = 0; s < samplesPerSeg; s++) {
+            dense.push(catmullRom(p0, p1, p2, p3, s / samplesPerSeg));
+          }
+        }
+
+        const cum = [0];
+        let total = 0;
+        for (let i = 1; i <= dense.length; i++) {
+          total += dist(dense[i - 1], dense[i % dense.length]);
+          cum.push(total);
+        }
+
+        const even = [];
+        let seg = 0;
+        for (let i = 0; i < count; i++) {
+          const target = (i / count) * total;
+          while (seg < dense.length - 1 && cum[seg + 1] < target) seg++;
+          const d0 = cum[seg], d1 = cum[seg + 1];
+          const f = d1 > d0 ? (target - d0) / (d1 - d0) : 0;
+          const a = dense[seg], b = dense[(seg + 1) % dense.length];
+          even.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, nx: 0, ny: 0 });
+        }
+
+        // Precompute unit normals
+        for (let i = 0; i < count; i++) {
+          const prev = even[(i - 1 + count) % count];
+          const next = even[(i + 1) % count];
+          const dx = next.x - prev.x;
+          const dy = next.y - prev.y;
+          const len = Math.hypot(dx, dy) || 1;
+          even[i].nx = -dy / len;
+          even[i].ny = dx / len;
+        }
+
+        state.totalTrackPx = total;
+        state.sectors = [0, Math.floor(count / 3), Math.floor((2 * count) / 3)];
+        return even;
+      }
+
+      // ============================================================
+      // 5. Fast Headless Physics Evaluator for Any Offset Array
+      // ============================================================
+      function evaluateOffsets(offsetsArr, buildFull = false) {
+        const center = state.centerline;
+        const n = center.length;
+        if (n < 10) return { lapTime: Infinity, line: [] };
+
+        const maxOff = state.config.trackWidth * 0.43; // strict track limit inside curbs
+        const px = new Float32Array(n);
+        const py = new Float32Array(n);
+
+        for (let i = 0; i < n; i++) {
+          let off = offsetsArr[i];
+          if (off > maxOff || off < -maxOff || !isFinite(off)) {
+            return { lapTime: Infinity, line: [] };
+          }
+          px[i] = center[i].x + center[i].nx * off;
+          py[i] = center[i].y + center[i].ny * off;
+        }
+
+        // Signed curvature
+        const curv = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const ip = (i - 1 + n) % n;
+          const inx = (i + 1) % n;
+          const ax = px[i] - px[ip], ay = py[i] - py[ip];
+          const bx = px[inx] - px[i], by = py[inx] - py[i];
+          const cross = ax * by - ay * bx;
+          const lenA = Math.hypot(ax, ay) || 1e-4;
+          const lenB = Math.hypot(bx, by) || 1e-4;
+          const lenC = Math.hypot(px[inx] - px[ip], py[inx] - py[ip]) || 1e-4;
+          curv[i] = (2 * cross) / (lenA * lenB * lenC);
+        }
+
+        // Light curvature smoothing
+        const absCurv = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          let s = 0;
+          for (let k = -1; k <= 1; k++) s += Math.abs(curv[(i + k + n) % n]);
+          absCurv[i] = s / 3;
+        }
+
+        const pxPerM = state.totalTrackPx / (state.trackLengthKm * 1000);
+        const maxSpeedMps = state.config.maxSpeedKmh / 3.6;
+        const effGrip = state.config.surfaceGrip * state.config.tireGripMult;
+        const maxLatAccel = 19.5 * effGrip;
+        const maxAccel = 13.5;
+        const maxBrake = 26.0 * state.config.brakeMult * Math.sqrt(effGrip);
+
+        const speeds = new Float32Array(n);
+        const segLenM = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const inx = (i + 1) % n;
+          segLenM[i] = Math.hypot(px[inx] - px[i], py[inx] - py[i]) / pxPerM;
+          const kappaM = Math.max(0.00045, absCurv[i] * pxPerM);
+          speeds[i] = Math.min(maxSpeedMps, Math.sqrt(maxLatAccel / kappaM));
+        }
+
+        // Backward braking pass (2 wrap loops)
+        for (let p = 0; p < 2; p++) {
+          for (let i = n - 1; i >= 0; i--) {
+            const inx = (i + 1) % n;
+            const vAllow = Math.sqrt(speeds[inx] * speeds[inx] + 2 * maxBrake * segLenM[i]);
+            if (vAllow < speeds[i]) speeds[i] = vAllow;
+          }
+        }
+
+        // Forward acceleration pass (2 wrap loops)
+        for (let p = 0; p < 2; p++) {
+          for (let i = 0; i < n; i++) {
+            const inx = (i + 1) % n;
+            const vReach = Math.sqrt(speeds[i] * speeds[i] + 2 * maxAccel * segLenM[i]);
+            if (vReach < speeds[inx]) speeds[inx] = vReach;
+          }
+        }
+
+        // Integrate total lap time
+        let lapTime = 0;
+        for (let i = 0; i < n; i++) {
+          const inx = (i + 1) % n;
+          const avgV = Math.max(2.0, 0.5 * (speeds[i] + speeds[inx]));
+          lapTime += segLenM[i] / avgV;
+        }
+
+        if (!buildFull) return { lapTime, line: null };
+
+        const line = new Array(n);
+        for (let i = 0; i < n; i++) {
+          const nextV = speeds[(i + 1) % n];
+          const prevV = speeds[(i - 1 + n) % n];
+          const dv = nextV - prevV;
+          let action = 'coast';
+          if (dv < -1.0) action = 'brake';
+          else if (dv > 0.55 || speeds[i] > maxSpeedMps * 0.89) action = 'accel';
+          line[i] = {
+            x: px[i], y: py[i],
+            offset: offsetsArr[i],
+            curvature: curv[i],
+            absCurv: absCurv[i],
+            speedMps: speeds[i],
+            speedKmh: speeds[i] * 3.6,
+            action
+          };
+        }
+        return { lapTime, line };
+      }
+
+      // ============================================================
+      // 6. Iterative Evolutionary / Hill-Climbing AI Optimizer
+      // ============================================================
+      function resetAI() {
+        state.offsets.fill(0);
+        state.bestOffsets.fill(0);
+        const baseEval = evaluateOffsets(state.offsets, true);
+        state.baselineLine = baseEval.line;
+        state.racingLine = baseEval.line;
+        state.ai.generation = 0;
+        state.ai.accepted = 0;
+        state.ai.baselineLapTime = baseEval.lapTime;
+        state.ai.bestLapTime = baseEval.lapTime;
+        state.ai.fitnessHistory = [baseEval.lapTime];
+        state.ai.status = 'Ready';
+        state.ai.newBestFlash = 0;
+        updateAIUI();
+      }
+
+      function runOneGeneration() {
+        const n = state.centerline.length;
+        if (n < 10) return;
+
+        const maxOff = state.config.trackWidth * 0.425;
+        const candidate = new Float32Array(state.bestOffsets);
+
+        // Choose a random center and smooth Gaussian/cosine window width
+        const centerIdx = Math.floor(Math.random() * n);
+        const halfWidth = Math.floor(6 + Math.random() * 20);
+        const amp = (Math.random() * 2 - 1) * maxOff * state.ai.mutScale * 0.65;
+
+        for (let k = -halfWidth; k <= halfWidth; k++) {
+          const idx = (centerIdx + k + n) % n;
+          // Raised-cosine / Gaussian-like bump keeps the racing line smooth
+          const weight = 0.5 * (1 + Math.cos((Math.PI * k) / (halfWidth + 1)));
+          candidate[idx] = Math.max(-maxOff, Math.min(maxOff, candidate[idx] + amp * weight));
+        }
+
+        // Occasional light smoothing pass to prevent kinks
+        if (Math.random() < 0.35) {
+          const copy = new Float32Array(candidate);
+          for (let i = 0; i < n; i++) {
+            const ip = (i - 1 + n) % n;
+            const inx = (i + 1) % n;
+            candidate[i] = 0.2 * copy[ip] + 0.6 * copy[i] + 0.2 * copy[inx];
+          }
+        }
+
+        state.ai.generation++;
+        const res = evaluateOffsets(candidate, false);
+
+        // Strictly keep ONLY faster valid lap times
+        if (res.lapTime < state.ai.bestLapTime - 0.0005) {
+          state.bestOffsets.set(candidate);
+          state.offsets.set(candidate);
+          const full = evaluateOffsets(state.bestOffsets, true);
+          state.racingLine = full.line;
+          state.ai.bestLapTime = full.lapTime;
+          state.ai.accepted++;
+          state.ai.status = 'New Best!';
+          state.ai.newBestFlash = 24;
+        } else {
+          state.ai.status = 'Searching';
+        }
+
+        // Track fitness history (capped at 140 points for crisp graph)
+        if (state.ai.generation % 2 === 0 || state.ai.newBestFlash === 24) {
+          state.ai.fitnessHistory.push(state.ai.bestLapTime);
+          if (state.ai.fitnessHistory.length > 140) state.ai.fitnessHistory.shift();
+        }
+      }
+
+      function toggleAI(forceState) {
+        state.ai.running = typeof forceState === 'boolean' ? forceState : !state.ai.running;
+        const btn = $('btnAiToggle');
+        const quick = $('btnQuickOptimize');
+        const pill = $('aiLivePill');
+        if (state.ai.running) {
+          btn.textContent = '⏸ Pause AI';
+          btn.className = 'btn-amber';
+          quick.textContent = '⏸ Stop AI';
+          quick.className = 'btn-amber';
+          pill.style.display = 'inline-flex';
+          state.ai.status = 'Searching';
+        } else {
+          btn.textContent = '▶ Start AI';
+          btn.className = 'btn-green';
+          quick.textContent = '⚡ Train AI';
+          quick.className = 'btn-green';
+          pill.style.display = 'none';
+          state.ai.status = 'Paused';
+        }
+        updateAIUI();
+      }
+
+      function rebuildTrack(resetAll = false) {
+        state.centerline = buildClosedSpline(state.controlPoints, NUM_PTS);
+        if (resetAll || state.baselineLine.length === 0) {
+          resetAI();
+          resetCar();
+        } else {
+          const baseEval = evaluateOffsets(new Float32Array(NUM_PTS), true);
+          state.baselineLine = baseEval.line;
+          state.ai.baselineLapTime = baseEval.lapTime;
+          const bestEval = evaluateOffsets(state.bestOffsets, true);
+          if (bestEval.lapTime < Infinity) {
+            state.racingLine = bestEval.line;
+            state.ai.bestLapTime = bestEval.lapTime;
+          } else {
+            resetAI();
+          }
+        }
+        $('trackNameLabel').textContent = state.trackName;
+        $('trackLengthLabel').textContent = `${state.trackLengthKm.toFixed(2)} km`;
+        updateAIUI();
+      }
+
+      function resetCar() {
+        const line = state.racingLine;
+        if (!line.length) return;
+        const p0 = line[0], p1 = line[1];
+        state.car.idx = 0;
+        state.car.x = p0.x;
+        state.car.y = p0.y;
+        state.car.heading = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+        state.car.speedPx = 0;
+        state.car.speedKmh = 0;
+        state.car.steerRad = 0;
+        state.car.steerDeg = 0;
+        state.car.throttle = 0;
+        state.car.brake = 0;
+        state.car.gLat = 0;
+        state.car.gLong = 0;
+
+        state.timing.lapCount = 1;
+        state.timing.lapStart = state.simTime;
+        state.timing.currentLap = 0;
+        state.timing.currentSector = 0;
+        state.timing.sectorStartTime = state.simTime;
+      }
+
+      // ============================================================
+      // 7. Car Physics & Pure Pursuit Controller
+      // ============================================================
+      function stepPhysics(dt) {
+        const line = state.racingLine;
+        const n = line.length;
+        if (n < 10) return;
+
+        const car = state.car;
+        const pxPerM = state.totalTrackPx / (state.trackLengthKm * 1000);
+
+        let bestIdx = car.idx;
+        let bestD = Infinity;
+        for (let k = -8; k <= 14; k++) {
+          const i = (car.idx + k + n) % n;
+          const d = dist(car, line[i]);
+          if (d < bestD) { bestD = d; bestIdx = i; }
+        }
+        car.idx = bestIdx;
+
+        // Sector & lap detection
+        const newSec = bestIdx < state.sectors[1] ? 0 : (bestIdx < state.sectors[2] ? 1 : 2);
+        if (newSec !== state.timing.currentSector) {
+          const done = state.timing.currentSector;
+          const sTime = state.simTime - state.timing.sectorStartTime;
+          if (state.timing.bestSectors[done] === null) {
+            state.timing.bestSectors[done] = sTime;
+            state.timing.sectorDeltas[done] = 0;
+          } else {
+            const delta = sTime - state.timing.bestSectors[done];
+            state.timing.sectorDeltas[done] = delta;
+            if (delta < 0) state.timing.bestSectors[done] = sTime;
+          }
+          state.timing.currentSector = newSec;
+          state.timing.sectorStartTime = state.simTime;
+
+          if (done === 2 && newSec === 0 && (state.simTime - state.timing.lapStart) > 4) {
+            const lapT = state.simTime - state.timing.lapStart;
+            if (state.timing.bestLap === null || lapT < state.timing.bestLap) {
+              state.timing.bestLap = lapT;
+            }
+            state.timing.lapStart = state.simTime;
+            state.timing.lapCount++;
+          }
+        }
+        state.timing.currentLap = state.simTime - state.timing.lapStart;
+
+        // Lookahead point along best AI line
+        const lookPx = Math.max(22, state.config.lookaheadM * pxPerM * 0.85 + car.speedPx * 0.08);
+        let acc = 0, tIdx = bestIdx;
+        while (acc < lookPx && acc < state.totalTrackPx * 0.25) {
+          const nxt = (tIdx + 1) % n;
+          acc += dist(line[tIdx], line[nxt]);
+          tIdx = nxt;
+        }
+        car.targetIdx = tIdx;
+
+        const targetPt = line[tIdx];
+        let alpha = Math.atan2(targetPt.y - car.y, targetPt.x - car.x) - car.heading;
+        while (alpha > Math.PI) alpha -= Math.PI * 2;
+        while (alpha < -Math.PI) alpha += Math.PI * 2;
+
+        car.steerRad = Math.max(-0.55, Math.min(0.55, alpha * 1.65));
+        car.steerDeg = car.steerRad * (180 / Math.PI);
+
+        const targetSpeedMps = line[(bestIdx + 2) % n].speedMps;
+        const currSpeedMps = car.speedPx / pxPerM;
+        const err = targetSpeedMps - currSpeedMps;
+
+        const maxAccel = 14.5;
+        const maxBrake = 26.5 * state.config.brakeMult * Math.sqrt(state.config.surfaceGrip * state.config.tireGripMult);
+        let accelMps2 = 0;
+
+        if (err >= 0) {
+          car.throttle = Math.min(1, 0.25 + err * 0.14);
+          car.brake = 0;
+          accelMps2 = car.throttle * maxAccel;
+        } else {
+          car.throttle = 0;
+          car.brake = Math.min(1, Math.abs(err) * 0.18);
+          accelMps2 = -car.brake * maxBrake;
+        }
+
+        const nextSpeedMps = Math.max(4, Math.min(state.config.maxSpeedKmh / 3.6, currSpeedMps + accelMps2 * dt));
+        car.speedPx = nextSpeedMps * pxPerM;
+        car.speedKmh = nextSpeedMps * 3.6;
+
+        const omega = (car.speedPx / Math.max(24, lookPx)) * Math.sin(alpha) * 2.15;
+        car.heading += omega * dt;
+        car.x += Math.cos(car.heading) * car.speedPx * dt;
+        car.y += Math.sin(car.heading) * car.speedPx * dt;
+
+        car.gLong = Math.max(-3.8, Math.min(2.2, accelMps2 / 9.81));
+        car.gLat = Math.max(-4.5, Math.min(4.5, (nextSpeedMps * omega) / 9.81));
+        car.rays = [3, 7, 13, 21].map(s => line[(bestIdx + s) % n]);
+
+        state.simTime += dt;
+      }
+
+      // ============================================================
+      // 8. Canvas Rendering
+      // ============================================================
+      function lineColor(action, ratio) {
+        if (action === 'brake') return '#ef4444';
+        if (action === 'accel' || ratio > 0.78) return '#22c55e';
+        return '#f59e0b';
+      }
+
+      function renderTrack() {
+        const w = canvas.width, h = canvas.height;
+        ctx.fillStyle = '#090e16';
+        ctx.fillRect(0, 0, w, h);
+
+        // Subtle engineering grid
+        ctx.strokeStyle = 'rgba(30, 41, 59, 0.34)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 0; x < w; x += 44) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+        for (let y = 0; y < h; y += 44) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+        ctx.stroke();
+
+        // Active draw stroke
+        if (state.drawMode && state.rawDrawPoints.length > 0) {
+          ctx.save();
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 3.5;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          state.rawDrawPoints.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        const center = state.centerline;
+        const line = state.racingLine;
+        const n = center.length;
+        if (n < 5) return;
+        const tw = state.config.trackWidth;
+
+        // Track surface layers
+        ctx.save();
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        center.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+        ctx.closePath();
+
+        ctx.strokeStyle = '#121f1b';
+        ctx.lineWidth = tw + 36;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#1c2738';
+        ctx.lineWidth = tw + 10;
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.48)';
+        ctx.lineWidth = tw + 1.5;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#202836';
+        ctx.lineWidth = tw - 2.5;
+        ctx.stroke();
+        ctx.restore();
+
+        // Red/white curbs at high-curvature corners
+        ctx.save();
+        ctx.lineWidth = 4;
+        for (let i = 0; i < n; i++) {
+          const r = line[i];
+          if (r && r.absCurv > 0.0044) {
+            const p0 = center[i], p1 = center[(i + 1) % n];
+            const side = r.curvature >= 0 ? 1 : -1;
+            const off = side * (tw * 0.5 + 1.6);
+            ctx.strokeStyle = i % 2 === 0 ? '#ef4444' : '#f1f5f9';
+            ctx.beginPath();
+            ctx.moveTo(p0.x + p0.nx * off, p0.y + p0.ny * off);
+            ctx.lineTo(p1.x + p1.nx * off, p1.y + p1.ny * off);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+
+        // Sector split markers
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+        ctx.lineWidth = 2;
+        state.sectors.forEach((idx, s) => {
+          if (s === 0) return;
+          const p = center[idx];
+          const len = tw * 0.52;
+          ctx.beginPath();
+          ctx.moveTo(p.x - p.nx * len, p.y - p.ny * len);
+          ctx.lineTo(p.x + p.nx * len, p.y + p.ny * len);
+          ctx.stroke();
+        });
+        ctx.restore();
+
+        // Start/Finish checkered line
+        {
+          const p0 = center[0];
+          const steps = 8;
+          for (let s = 0; s < steps; s++) {
+            const t0 = -tw * 0.48 + (s / steps) * tw * 0.96;
+            const t1 = -tw * 0.48 + ((s + 1) / steps) * tw * 0.96;
+            ctx.strokeStyle = s % 2 === 0 ? '#f8fafc' : '#0b1017';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(p0.x + p0.nx * t0, p0.y + p0.ny * t0);
+            ctx.lineTo(p0.x + p0.nx * t1, p0.y + p0.ny * t1);
+            ctx.stroke();
+          }
+        }
+
+        // Faint dashed Baseline / Initial Line
+        if (state.ai.showBaseline && state.baselineLine.length === n) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([6, 6]);
+          ctx.beginPath();
+          state.baselineLine.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+          ctx.closePath();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Glowing Color-Coded Best AI Racing Line
+        if (line.length === n) {
+          ctx.save();
+          ctx.lineCap = 'round';
+          const flash = state.ai.newBestFlash > 0;
+          for (let i = 0; i < n; i++) {
+            const p0 = line[i], p1 = line[(i + 1) % n];
+            const ratio = p0.speedKmh / Math.max(100, state.config.maxSpeedKmh);
+            const col = lineColor(p0.action, ratio);
+
+            ctx.strokeStyle = col;
+            ctx.globalAlpha = flash ? 0.36 : 0.22;
+            ctx.lineWidth = flash ? 9 : 7;
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+
+            ctx.globalAlpha = 0.96;
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Forward Lookahead Rays from Car Nose
+        const car = state.car;
+        if (car.rays.length) {
+          const nx = car.x + Math.cos(car.heading) * 12;
+          const ny = car.y + Math.sin(car.heading) * 12;
+          car.rays.forEach((pt, idx) => {
+            const g = ctx.createLinearGradient(nx, ny, pt.x, pt.y);
+            g.addColorStop(0, 'rgba(56, 189, 248, 0.85)');
+            g.addColorStop(1, idx === 1 ? 'rgba(34, 197, 94, 0.2)' : 'rgba(56, 189, 248, 0.05)');
+            ctx.strokeStyle = g;
+            ctx.lineWidth = idx === 1 ? 2.2 : 1.2;
+            ctx.beginPath();
+            ctx.moveTo(nx, ny);
+            ctx.lineTo(pt.x, pt.y);
+            ctx.stroke();
+
+            ctx.fillStyle = idx === 1 ? '#22c55e' : '#38bdf8';
+            ctx.globalAlpha = 0.78;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, idx === 1 ? 3.4 : 2.1, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          });
+        }
+
+        // Virtual F1-style Car
+        ctx.save();
+        ctx.translate(car.x, car.y);
+        ctx.rotate(car.heading);
+        ctx.shadowColor = 'rgba(56, 189, 248, 0.65)';
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = '#090d16';
+        ctx.fillRect(-11, -8, 6, 3.2);
+        ctx.fillRect(-11, 4.8, 6, 3.2);
+        ctx.fillRect(5, -7.6, 5.5, 3);
+        ctx.fillRect(5, 4.6, 5.5, 3);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(-13.5, -7, 3, 14);
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(14, 0);
+        ctx.lineTo(6, -3.6);
+        ctx.lineTo(-10, -5.2);
+        ctx.lineTo(-10, 5.2);
+        ctx.lineTo(6, 3.6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.ellipse(-1, 0, 4.2, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(11.5, -6.5, 2.6, 13);
+        ctx.restore();
+
+        // Optional Speed / Sector Tag above car
+        if (state.config.showTag) {
+          const tx = Math.max(66, Math.min(w - 66, car.x));
+          const ty = Math.max(58, car.y - 30);
+          ctx.save();
+          ctx.fillStyle = 'rgba(11, 17, 27, 0.90)';
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.48)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(tx - 46, ty - 17, 92, 34, 8);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = '700 12px ui-monospace, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(`${Math.round(car.speedKmh)} km/h`, tx, ty - 1);
+          ctx.fillStyle = '#38bdf8';
+          ctx.font = '600 9px ui-monospace, monospace';
+          ctx.fillText(`SECTOR ${state.timing.currentSector + 1}`, tx, ty + 11);
+          ctx.restore();
+        }
+      }
+
+      // ============================================================
+      // 9. Charts & Telemetry UI
+      // ============================================================
+      function fmtLap(sec) {
+        if (sec === null || !isFinite(sec)) return '--:--.---';
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        const ms = Math.floor((sec % 1) * 1000);
+        return `${m}:${String(s).padStart(2, '0')}.${String(ms).padStart(3, '0')}`;
+      }
+
+      function drawMiniChart(cv, c, data, minV, maxV, color, zeroDash = false) {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = cv.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        const tw = Math.round(rect.width * dpr);
+        const th = Math.round(rect.height * dpr);
+        if (cv.width !== tw || cv.height !== th) { cv.width = tw; cv.height = th; }
+        c.save();
+        c.scale(dpr, dpr);
+        const w = rect.width, h = rect.height;
+        c.clearRect(0, 0, w, h);
+
+        if (zeroDash) {
+          c.strokeStyle = 'rgba(148,163,184,0.28)';
+          c.setLineDash([4, 4]);
+          c.beginPath();
+          c.moveTo(0, h / 2);
+          c.lineTo(w, h / 2);
+          c.stroke();
+          c.setLineDash([]);
+        } else {
+          c.strokeStyle = 'rgba(51,65,85,0.32)';
+          c.beginPath();
+          c.moveTo(0, h / 2);
+          c.lineTo(w, h / 2);
+          c.stroke();
+        }
+
+        if (data.length > 1) {
+          const range = Math.max(0.05, maxV - minV);
+          c.strokeStyle = color;
+          c.lineWidth = 2;
+          c.beginPath();
+          for (let i = 0; i < data.length; i++) {
+            const x = (i / (data.length - 1)) * w;
+            const norm = (data[i] - minV) / range;
+            const y = h - 5 - Math.max(0, Math.min(1, norm)) * (h - 10);
+            if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+          }
+          c.stroke();
+        }
+        c.restore();
+      }
+
+      function drawGForce() {
+        const w = gForceCanvas.width, h = gForceCanvas.height;
+        const cx = w / 2, cy = h / 2, r = w * 0.43;
+        gCtx.clearRect(0, 0, w, h);
+        gCtx.strokeStyle = 'rgba(51,65,85,0.7)';
+        gCtx.lineWidth = 1;
+        [0.33, 0.66, 1].forEach(f => {
+          gCtx.beginPath();
+          gCtx.arc(cx, cy, r * f, 0, Math.PI * 2);
+          gCtx.stroke();
+        });
+        gCtx.beginPath();
+        gCtx.moveTo(cx - r, cy); gCtx.lineTo(cx + r, cy);
+        gCtx.moveTo(cx, cy - r); gCtx.lineTo(cx, cy + r);
+        gCtx.stroke();
+
+        const maxG = 4.5;
+        const gx = cx + (state.car.gLat / maxG) * r;
+        const gy = cy - (state.car.gLong / maxG) * r;
+        gCtx.fillStyle = state.car.brake > 0.1 ? '#ef4444' : '#38bdf8';
+        gCtx.shadowColor = gCtx.fillStyle;
+        gCtx.shadowBlur = 8;
+        gCtx.beginPath();
+        gCtx.arc(gx, gy, 4.8, 0, Math.PI * 2);
+        gCtx.fill();
+        gCtx.shadowBlur = 0;
+      }
+
+      function updateAIUI() {
+        $('aiGenVal').textContent = state.ai.generation;
+        $('miniGenReadout').textContent = state.ai.generation;
+        $('aiAcceptedVal').textContent = state.ai.accepted;
+        $('aiBaselineLapVal').textContent = fmtLap(state.ai.baselineLapTime);
+        $('aiBestLapVal').textContent = fmtLap(state.ai.bestLapTime);
+
+        const gain = (state.ai.baselineLapTime !== null && state.ai.bestLapTime !== null)
+          ? (state.ai.bestLapTime - state.ai.baselineLapTime)
+          : 0;
+        const gainEl = $('aiGainVal');
+        gainEl.textContent = `${gain <= 0 ? '' : '+'}${gain.toFixed(3)}s`;
+        gainEl.style.color = gain < -0.01 ? 'var(--green)' : '#cbd5e1';
+
+        const statusEl = $('aiStatusText');
+        statusEl.textContent = state.ai.status;
+        statusEl.style.color = state.ai.status === 'New Best!' ? 'var(--green)' : (state.ai.running ? 'var(--cyan)' : 'var(--text-muted)');
+
+        const hist = state.ai.fitnessHistory;
+        if (hist.length > 1) {
+          const minT = Math.min(...hist);
+          const maxT = Math.max(...hist);
+          drawMiniChart(fitnessGraph, fitnessCtx, hist, minT - 0.1, maxT + 0.1, '#22c55e', false);
+        }
+      }
+
+      function updateTelemetryUI() {
+        const car = state.car;
+        $('speedReadout').textContent = `${Math.round(car.speedKmh)} km/h`;
+        $('steerReadout').textContent = `${car.steerDeg >= 0 ? '+' : ''}${car.steerDeg.toFixed(1)}°`;
+        $('throttleReadout').textContent = `${Math.round(car.throttle * 100)}%`;
+        $('throttleBar').style.width = `${Math.round(car.throttle * 100)}%`;
+        $('brakeReadout').textContent = `${Math.round(car.brake * 100)}%`;
+        $('brakeBar').style.width = `${Math.round(car.brake * 100)}%`;
+        $('gForceReadout').textContent = `${Math.hypot(car.gLat, car.gLong).toFixed(2)}G`;
+
+        $('currentLapLabel').textContent = fmtLap(state.timing.currentLap);
+        $('bestLapLabel').textContent = fmtLap(state.timing.bestLap);
+        $('stateLapCount').textContent = state.timing.lapCount;
+        $('stateLookahead').textContent = `${state.config.lookaheadM} m`;
+        $('activeSectorBadge').textContent = `S${state.timing.currentSector + 1} ACTIVE`;
+        const tSpd = state.racingLine[car.idx] ? Math.round(state.racingLine[car.idx].speedKmh) : 0;
+        $('stateTargetSpeed').textContent = `${tSpd} km/h`;
+
+        for (let s = 0; s < 3; s++) {
+          const d = state.timing.sectorDeltas[s];
+          const el = $(`sectorDelta${s}`);
+          const card = $(`sectorCard${s}`);
+          if (d === null) {
+            el.textContent = '--'; el.style.color = 'var(--text-muted)'; card.style.borderColor = 'var(--border)';
+          } else if (d <= 0.005) {
+            el.textContent = `${d.toFixed(2)}s`; el.style.color = 'var(--green)'; card.style.borderColor = 'rgba(34,197,94,0.45)';
+          } else if (d < 0.35) {
+            el.textContent = `+${d.toFixed(2)}s`; el.style.color = 'var(--amber)'; card.style.borderColor = 'rgba(245,158,11,0.45)';
+          } else {
+            el.textContent = `+${d.toFixed(2)}s`; el.style.color = 'var(--red)'; card.style.borderColor = 'rgba(239,68,68,0.45)';
+          }
+        }
+
+        state.telemetry.speedHist.shift();
+        state.telemetry.speedHist.push(car.speedKmh);
+        state.telemetry.steerHist.shift();
+        state.telemetry.steerHist.push(car.steerDeg);
+
+        drawMiniChart(speedGraph, speedCtx, state.telemetry.speedHist, 0, Math.max(200, state.config.maxSpeedKmh), '#22c55e', false);
+        drawMiniChart(steerGraph, steerCtx, state.telemetry.steerHist, -35, 35, '#38bdf8', true);
+        drawGForce();
+      }
+
+      // ============================================================
+      // 10. UI Events & Handlers
+      // ============================================================
+      function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        canvas.width = Math.max(320, Math.floor(rect.width));
+        canvas.height = Math.max(320, Math.floor(rect.height));
+        rebuildTrack(false);
+      }
+      window.addEventListener('resize', resizeCanvas);
+
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+          document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+          btn.classList.add('active');
+          $(`panel-${btn.dataset.tab}`).classList.add('active');
+          if (btn.dataset.tab === 'ai') updateAIUI();
+        });
+      });
+
+      // Presets
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = PRESETS[btn.dataset.preset];
+          if (!p) return;
+          state.trackName = p.name;
+          state.trackLengthKm = p.lengthKm;
+          state.controlPoints = p.points.map(pt => ({ ...pt }));
+          state.timing.bestLap = null;
+          state.timing.bestSectors = [null, null, null];
+          state.timing.sectorDeltas = [null, null, null];
+          document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('btn-cyan'));
+          btn.classList.add('btn-cyan');
+          rebuildTrack(true);
+          showToast(`Loaded ${state.trackName}`);
+        });
+      });
+
+      // Draw Mode
+      function getPtr(e) {
+        const r = canvas.getBoundingClientRect();
+        return { x: e.clientX - r.left, y: e.clientY - r.top };
+      }
+      canvas.addEventListener('pointerdown', e => {
+        if (!state.drawMode) return;
+        state.isDrawing = true;
+        state.rawDrawPoints.push(getPtr(e));
+      });
+      canvas.addEventListener('pointermove', e => {
+        if (!state.drawMode || !state.isDrawing) return;
+        const p = getPtr(e);
+        const last = state.rawDrawPoints[state.rawDrawPoints.length - 1];
+        if (!last || dist(last, p) > 22) state.rawDrawPoints.push(p);
+      });
+      window.addEventListener('pointerup', () => { state.isDrawing = false; });
+
+      $('btnDrawTrack').addEventListener('click', () => {
+        if (!state.drawMode) {
+          state.drawMode = true;
+          state.rawDrawPoints = [];
+          $('btnDrawTrack').textContent = '✓ Finish Track';
+          $('drawBanner').classList.add('visible');
+          showToast('Click/drag on canvas to draw a closed loop.');
+        } else {
+          state.drawMode = false;
+          $('btnDrawTrack').textContent = '✎ Draw Track';
+          $('drawBanner').classList.remove('visible');
+          if (state.rawDrawPoints.length >= 5) {
+            const padX = canvas.width * 0.08, padY = canvas.height * 0.10;
+            const uw = Math.max(220, canvas.width - padX * 2);
+            const uh = Math.max(220, canvas.height - padY * 2 - 54);
+            state.controlPoints = state.rawDrawPoints.map(p => ({
+              x: Math.max(0.02, Math.min(0.98, (p.x - padX) / uw)),
+              y: Math.max(0.02, Math.min(0.98, (p.y - padY) / uh))
+            }));
+            state.trackName = 'Custom Drawn Circuit';
+            state.trackLengthKm = 4.60;
+            state.timing.bestLap = null;
+            state.timing.bestSectors = [null, null, null];
+            state.timing.sectorDeltas = [null, null, null];
+            rebuildTrack(true);
+            showToast('Custom circuit built — press Train AI to optimize!');
+          } else {
+            showToast('Draw at least 5 points to create a track.');
+          }
+          state.rawDrawPoints = [];
+        }
+      });
+
+      // Playback
+      $('btnPlayPause').addEventListener('click', () => {
+        state.playing = !state.playing;
+        $('btnPlayPause').textContent = state.playing ? '⏸ Pause' : '▶ Play';
+        const b = $('simStatusBadge');
+        b.textContent = state.playing ? `ACTIVE (${state.simMult}x)` : 'PAUSED';
+        b.classList.toggle('paused', !state.playing);
+      });
+
+      $('btnResetCar').addEventListener('click', () => {
+        resetCar();
+        showToast('Car reset to start line.');
+      });
+
+      $('simSpeedSlider').addEventListener('input', e => {
+        state.simMult = Number(e.target.value);
+        $('simSpeedLabel').textContent = `${state.simMult}x`;
+        if (state.playing) $('simStatusBadge').textContent = `ACTIVE (${state.simMult}x)`;
+      });
+
+      // AI Controls
+      $('btnAiToggle').addEventListener('click', () => toggleAI());
+      $('btnQuickOptimize').addEventListener('click', () => {
+        document.querySelector('[data-tab="ai"]').click();
+        toggleAI();
+      });
+      $('btnAiStep').addEventListener('click', () => {
+        runOneGeneration();
+        updateAIUI();
+      });
+      $('btnAiReset').addEventListener('click', () => {
+        toggleAI(false);
+        resetAI();
+        showToast('AI line reset to baseline centerline.');
+      });
+
+      // Export / Import JSON
+      $('btnExportJson').addEventListener('click', () => {
+        const data = {
+          name: state.trackName,
+          lengthKm: state.trackLengthKm,
+          points: state.controlPoints,
+          bestOffsets: Array.from(state.bestOffsets)
+        };
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${state.trackName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Track + AI line JSON exported.');
+      });
+
+      $('importJsonInput').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          try {
+            const d = JSON.parse(ev.target.result);
+            if (!Array.isArray(d.points) || d.points.length < 4) throw new Error('bad');
+            state.trackName = d.name || 'Imported Track';
+            state.trackLengthKm = Number(d.lengthKm) || 5.0;
+            state.controlPoints = d.points.map(p => ({ x: Number(p.x), y: Number(p.y) }));
+            state.timing.bestLap = null;
+            rebuildTrack(true);
+            if (Array.isArray(d.bestOffsets) && d.bestOffsets.length === NUM_PTS) {
+              state.bestOffsets.set(d.bestOffsets);
+              const full = evaluateOffsets(state.bestOffsets, true);
+              if (full.lapTime < Infinity) {
+                state.racingLine = full.line;
+                state.ai.bestLapTime = full.lapTime;
+                updateAIUI();
+              }
+            }
+            showToast(`Imported ${state.trackName}`);
+          } catch {
+            showToast('Invalid JSON track file.');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      // Sliders binding
+      function bindSlider(id, lblId, fmt, fn) {
+        const el = $(id);
+        el.addEventListener('input', () => {
+          const v = Number(el.value);
+          $(lblId).textContent = fmt(v);
+          fn(v);
+        });
+      }
+
+      bindSlider('cfgMutScale', 'valMutScale', v => v.toFixed(2), v => { state.ai.mutScale = v; });
+      bindSlider('cfgMutRate', 'valMutRate', v => String(v), v => { state.ai.mutPerFrame = v; });
+      $('chkShowBaseline').addEventListener('change', e => { state.ai.showBaseline = e.target.checked; });
+      $('chkShowTag').addEventListener('change', e => { state.config.showTag = e.target.checked; });
+
+      bindSlider('cfgTrackWidth', 'valTrackWidth', v => `${v} px`, v => { state.config.trackWidth = v; rebuildTrack(false); });
+      bindSlider('cfgSurfaceGrip', 'valSurfaceGrip', v => v.toFixed(2), v => { state.config.surfaceGrip = v; rebuildTrack(false); });
+      bindSlider('cfgMaxSpeed', 'valMaxSpeed', v => `${v} km/h`, v => { state.config.maxSpeedKmh = v; rebuildTrack(false); });
+      bindSlider('cfgBrake', 'valBrake', v => `${v.toFixed(2)}×`, v => { state.config.brakeMult = v; rebuildTrack(false); });
+      bindSlider('cfgTireGrip', 'valTireGrip', v => `${v.toFixed(2)}×`, v => { state.config.tireGripMult = v; rebuildTrack(false); });
+      bindSlider('cfgLookahead', 'valLookahead', v => `${v} m`, v => { state.config.lookaheadM = v; });
+
+      $('btnRestoreDefaults').addEventListener('click', () => {
+        state.config = { trackWidth: 54, surfaceGrip: 1.0, maxSpeedKmh: 320, brakeMult: 1.0, tireGripMult: 1.0, lookaheadM: 58, showTag: true };
+        $('cfgTrackWidth').value = 54; $('valTrackWidth').textContent = '54 px';
+        $('cfgSurfaceGrip').value = 1.0; $('valSurfaceGrip').textContent = '1.00';
+        $('cfgMaxSpeed').value = 320; $('valMaxSpeed').textContent = '320 km/h';
+        $('cfgBrake').value = 1.0; $('valBrake').textContent = '1.00×';
+        $('cfgTireGrip').value = 1.0; $('valTireGrip').textContent = '1.00×';
+        $('cfgLookahead').value = 58; $('valLookahead').textContent = '58 m';
+        $('chkShowTag').checked = true;
+        rebuildTrack(false);
+        showToast('Default physics restored.');
+      });
+
+      // ============================================================
+      // 11. Main 60fps Loop
+      // ============================================================
+      const FIXED_DT = 1 / 60;
+      let frameCount = 0;
+
+      function loop() {
+        if (state.ai.running && !state.drawMode) {
+          for (let i = 0; i < state.ai.mutPerFrame; i++) {
+            runOneGeneration();
+          }
+          if (frameCount % 3 === 0) updateAIUI();
+        }
+        if (state.ai.newBestFlash > 0) state.ai.newBestFlash--;
+
+        if (state.playing && !state.drawMode) {
+          for (let s = 0; s < state.simMult; s++) {
+            stepPhysics(FIXED_DT);
+          }
+        }
+
+        renderTrack();
+        updateTelemetryUI();
+        frameCount++;
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener('load', () => {
+        resizeCanvas();
+        resetAI();
+        resetCar();
+        loop();
+      });
+    })();
+  </script>
+</body>
+</html>
